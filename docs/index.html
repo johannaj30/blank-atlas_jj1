@@ -134,6 +134,11 @@ button{touch-action:manipulation}
 .chal[aria-checked="true"]{color:var(--ink);border-color:var(--accent)}
 .chal[aria-checked="true"] i{background:var(--accent)}
 .chal[aria-checked="true"] i::after{transform:translateX(12px)}
+/* Flag mode: the map steps aside (same as Shape) and one flag fills the map area */
+.flagbox{position:absolute;inset:0;display:grid;place-items:center;container-type:size;padding:56px max(16px,env(safe-area-inset-right,0px)) 24px max(16px,env(safe-area-inset-left,0px));pointer-events:none}
+.flagbox img{display:block;width:min(100%,440px);height:auto;aspect-ratio:4/3;border-radius:6px;box-shadow:0 8px 28px var(--shadow),0 0 0 1px var(--line);-webkit-user-drag:none}
+@supports (width:1cqw){.flagbox img{width:min(100cqw,440px,calc(100cqh * 4 / 3))}}
+.flagbox img.in{animation:fadein .28s ease both}
 .sphere{fill:var(--sea);stroke:var(--grat);stroke-width:1;vector-effect:non-scaling-stroke}
 .grat{fill:none;stroke:var(--grat);stroke-width:.6;vector-effect:non-scaling-stroke;pointer-events:none}
 .water{font-family:var(--font-water);font-style:italic;fill:var(--water-ink);text-anchor:middle;pointer-events:none;letter-spacing:.04em;opacity:0;transition:opacity .25s ease}
@@ -233,6 +238,7 @@ input{-webkit-user-select:text;user-select:text}
         <button type="button" id="mode-find" data-mode="find" aria-pressed="false">Find</button>
         <button type="button" id="mode-name" data-mode="name" aria-pressed="false">Name</button>
         <button type="button" id="mode-shape" data-mode="shape" aria-pressed="false">Shape</button>
+        <button type="button" id="mode-flag" data-mode="flag" aria-pressed="false">Flag</button>
         <button type="button" id="mode-type" data-mode="type" aria-pressed="false">Type</button>
       </div>
     </div>
@@ -282,6 +288,7 @@ input{-webkit-user-select:text;user-select:text}
       </g>
       <g id="shape-layer"><path id="shape-path"></path></g>
     </svg>
+    <div class="flagbox" id="flagbox" hidden><img id="flag-img" alt="A national flag" draggable="false"></div>
     <ul class="legend" id="legend" hidden>
       <li><span class="sw ok"></span>First try</li>
       <li><span class="sw rv"></span>Needed another look</li>
@@ -310,6 +317,7 @@ input{-webkit-user-select:text;user-select:text}
 <script src="vendor/d3.min.js"></script>
 <script src="vendor/topojson-client.min.js"></script>
 <script src="atlas-data.js"></script>
+<script src="flags-data.js"></script>
 <script>
 (function(){
 'use strict';
@@ -387,8 +395,10 @@ const WATERS=[
 ].map(([n,p,k,t,m,h])=>({n,p,k,t,m:m||0,h:h||null,x:0,y:0,w:n.length*6,fs:11,vis:false,on:false,node:null}));
 WATERS.sort((a,b)=>a.t-b.t);
 const WATER_ZOOM=[0,4.2,9,22];   /* pixels per degree of latitude needed before each tier may show */
-const MODES=['explore','find','name','shape','type'];
+const MODES=['explore','find','name','shape','flag','type'];
 const HAS_SHAPES=QUIZ.some(id=>meta[id].sh);
+const FLAGS=window.FLAGS||{};   /* flag pictures, from flags-data.js */
+const HAS_FLAGS=QUIZ.some(id=>FLAGS[id]);
 const MAX_TRIES=3;
 const mq=q=>!!(window.matchMedia&&matchMedia(q).matches);
 const reduced=mq('(prefers-reduced-motion: reduce)');
@@ -437,18 +447,19 @@ function coords(p){
 const prefs=store.get();
 const state={
   region:REGIONS[prefs.region]?prefs.region:'World',
-  mode:MODES.includes(prefs.mode)&&(prefs.mode!=='shape'||HAS_SHAPES)?prefs.mode:'find',
+  mode:MODES.includes(prefs.mode)&&(prefs.mode!=='shape'||HAS_SHAPES)&&(prefs.mode!=='flag'||HAS_FLAGS)?prefs.mode:'find',
   pool:[],round:[],queue:[],status:{},missed:new Set(),lastMissed:[],
   challenge:!!prefs.challenge,   /* Shape mode: type the name instead of picking from four */
+  challengeFlag:!!prefs.challengeFlag,   /* Flag mode: type the name instead of picking from four */
   challengeFind:!!prefs.challengeFind,   /* Find mode: right answers do not stay filled in */
   cur:null,tries:0,phase:'idle',first:0,shown:null,selected:null,back:null,
   msg:'',msgKind:'',waiting:false,flew:false,timer:null,choiceIds:[]
 };
 let poolSet=new Set();
-const typing=()=>state.mode==='type'||(state.mode==='shape'&&state.challenge);    /* answered by typing */
-const picking=()=>state.mode==='name'||(state.mode==='shape'&&!state.challenge);  /* answered by choosing one of four */
-const challengeOn=()=>state.mode==='shape'?state.challenge:state.mode==='find'?state.challengeFind:false;
-const modeKey=()=>state.mode+(state.mode==='shape'&&state.challenge?'+type':state.mode==='find'&&state.challengeFind?'+blank':''); /* a challenge keeps its own round and best score */
+const typing=()=>state.mode==='type'||(state.mode==='shape'&&state.challenge)||(state.mode==='flag'&&state.challengeFlag);    /* answered by typing */
+const picking=()=>state.mode==='name'||(state.mode==='shape'&&!state.challenge)||(state.mode==='flag'&&!state.challengeFlag);  /* answered by choosing one of four */
+const challengeOn=()=>state.mode==='shape'?state.challenge:state.mode==='flag'?state.challengeFlag:state.mode==='find'?state.challengeFind:false;
+const modeKey=()=>state.mode+(state.mode==='shape'&&state.challenge?'+type':state.mode==='flag'&&state.challengeFlag?'+type':state.mode==='find'&&state.challengeFind?'+blank':''); /* a challenge keeps its own round and best score */
 /* Find challenge: the map stays blank while the round is on, so a country you have already found can still be picked by mistake */
 const staysBlank=()=>state.mode==='find'&&state.challengeFind&&state.phase!=='done';
 
@@ -625,6 +636,13 @@ function drawShape(id,keep){
 function setSolo(on){
   wrap.classList.toggle('solo',on);
   if(!on) soloId=null;
+  $('flagbox').hidden=!(on&&state.mode==='flag');
+}
+/* Flag mode: the map is hidden (as in Shape mode) and the flag takes its place */
+function showFlag(id){
+  const img=$('flag-img');
+  img.src=FLAGS[id]||'';
+  img.classList.remove('in'); void img.offsetWidth; img.classList.add('in');
 }
 function syncSize(){
   const r=wrap.getBoundingClientRect();
@@ -775,6 +793,7 @@ function setMsg(text,kind){state.msg=text||''; state.msgKind=kind||'';}
 function poolFor(region,mode){
   let ids=region==='World'?QUIZ.slice():QUIZ.filter(id=>meta[id].r===region);
   if(mode==='shape') ids=ids.filter(id=>meta[id].sh);
+  if(mode==='flag') ids=ids.filter(id=>FLAGS[id]);
   return ids;
 }
 function setScope(){
@@ -810,7 +829,7 @@ function clearRound(){try{localStorage.removeItem(roundKey());}catch(e){}}
 function enterRound(){startRound(null,state.mode==='explore'?null:loadRound());}
 function startRound(ids,saved){
   clearTimeout(state.timer); disarmReset();
-  if(state.mode!=='shape') setSolo(false);
+  if(state.mode!=='shape'&&state.mode!=='flag') setSolo(false);
   if(saved){
     state.round=saved.round.slice(); state.queue=saved.queue.slice();
     state.status=saved.status; state.missed=new Set(saved.missed); state.first=saved.first;
@@ -865,6 +884,8 @@ function next(){
     state.back=null;
   }else if(state.mode==='shape'){
     state.flew=false; drawShape(state.cur); setSolo(true);
+  }else if(state.mode==='flag'){
+    state.flew=false; drawShape(null); showFlag(state.cur); setSolo(true);
   }else{
     show(state.cur); flyTo(state.cur); state.flew=true;
   }
@@ -1020,10 +1041,11 @@ function render(){
     eyebrow='Find on the map'; main=cur?meta[cur].n:'';
     if(!sub) sub=done===0&&state.tries===0?(state.challengeFind?'Right answers will not stay filled in, so nothing gets ruled out.':coarse?'Tap it on the map. Pinch to zoom in on small ones.':'Click it on the map. Scroll to zoom in on small ones.'):'';
   }else{
-    eyebrow=m==='name'?'Name this country':m==='shape'?(state.challenge?'Type this outline':'Name this outline'):'Type this country';
-    main=ph==='reveal'&&cur?meta[cur].n:'Which country is this?';
+    eyebrow=m==='name'?'Name this country':m==='shape'?(state.challenge?'Type this outline':'Name this outline'):m==='flag'?(state.challengeFlag?'Type this flag':'Name this flag'):'Type this country';
+    main=ph==='reveal'&&cur?meta[cur].n:(m==='flag'?'Whose flag is this?':'Which country is this?');
     if(!sub&&m==='type') sub='Small spelling slips are fine.';
     if(!sub&&m==='name'&&done===0&&!coarse) sub='Pick one, or press 1 to 4.';
+    if(!sub&&m==='flag'&&done===0&&ph==='ask') sub=state.challengeFlag?'Type the country. Spelling slips are fine.':coarse?'Pick the country this flag belongs to.':'Pick one, or press 1 to 4.';
     if(!sub&&m==='shape'&&done===0&&ph==='ask') sub=state.challenge?'Just the outline, no options. Spelling slips are fine.':'Only the outline this time, with no neighbours to go by.';
   }
   $('eyebrow').textContent=eyebrow;
@@ -1048,7 +1070,7 @@ function render(){
   $('btn-skip').hidden=!(ph==='ask'&&quiz);
   $('btn-skip').textContent=m==='find'?'Show me':picking()?'Not sure':'Show answer';
   $('btn-next').hidden=!(ph==='reveal'&&state.waiting&&!typing());
-  $('btn-challenge').hidden=!((m==='shape'||m==='find')&&ph!=='done');
+  $('btn-challenge').hidden=!((m==='shape'||m==='flag'||m==='find')&&ph!=='done');
   $('btn-challenge').setAttribute('aria-checked',String(challengeOn()));
   $('chal-text').textContent=m==='find'?'Challenge: stay blank':'Challenge: type it';
   for(const b of $('modes').children) b.setAttribute('aria-pressed',String(b.dataset.mode===m));
@@ -1066,7 +1088,8 @@ function labelRegions(){
 labelRegions();
 regionSel.value=state.region;
 $('mode-shape').hidden=!HAS_SHAPES;
-function savePrefs(){const p=store.get(); p.region=state.region; p.mode=state.mode; p.challenge=state.challenge; p.challengeFind=state.challengeFind; store.set(p);}
+$('mode-flag').hidden=!HAS_FLAGS;
+function savePrefs(){const p=store.get(); p.region=state.region; p.mode=state.mode; p.challenge=state.challenge; p.challengeFind=state.challengeFind; p.challengeFlag=state.challengeFlag; store.set(p);}
 regionSel.addEventListener('change',()=>{
   state.region=regionSel.value; savePrefs(); setScope(); state.flew=false; state.back=null; redraw(true); enterRound();
 });
@@ -1085,7 +1108,7 @@ $('typer').addEventListener('submit',e=>{e.preventDefault(); submitGuess();});
 $('btn-skip').addEventListener('click',giveUp);
 $('btn-reset').addEventListener('click',onReset);
 $('btn-challenge').addEventListener('click',()=>{
-  if(state.mode==='shape') state.challenge=!state.challenge; else if(state.mode==='find') state.challengeFind=!state.challengeFind; else return;
+  if(state.mode==='shape') state.challenge=!state.challenge; else if(state.mode==='flag') state.challengeFlag=!state.challengeFlag; else if(state.mode==='find') state.challengeFind=!state.challengeFind; else return;
   savePrefs(); enterRound();
 });
 $('btn-next').addEventListener('click',()=>{if(state.phase==='reveal') next();});

@@ -4,10 +4,10 @@
 // changed. If one has, all files are refreshed together and the page is told, so the update shows within
 // seconds instead of several launches later.
 // Bump VERSION only when the ASSETS list changes.
-const VERSION = 'v2';
+const VERSION = 'v3';
 const CORE = 'blank-atlas-core-' + VERSION;
 const FONTS = 'blank-atlas-fonts';
-const ASSETS = ['./', 'atlas-data.js', 'vendor/d3.min.js', 'vendor/topojson-client.min.js',
+const ASSETS = ['./', 'atlas-data.js', 'flags-data.js', 'vendor/d3.min.js', 'vendor/topojson-client.min.js',
   'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 const FONT_HOSTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
 const urlOf = path => new URL(path, self.registration.scope).href;
