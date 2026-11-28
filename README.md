@@ -4,7 +4,7 @@ An installable app for learning where countries are. The map starts as a blank o
 and fills in with colour and printed names as you answer.
 (Edit to force a deploy)
 
-**Live:** https://johanna30j.github.io/blank-atlas_jj1/
+**Live:** https://johannaj30.github.io/blank-atlas_jj1/
 
 ## Modes
 
