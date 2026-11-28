@@ -1,4 +1,4 @@
-# Blank Atlas
+# AtlasTester
 
 An installable app for learning where countries are. The map starts as a blank outline
 and fills in with colour and printed names as you answer.

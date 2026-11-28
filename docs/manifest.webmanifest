@@ -1,6 +1,6 @@
 {
-  "name": "Blank Atlas",
-  "short_name": "Blank Atlas",
+  "name": "AtlasTester",
+  "short_name": "AtlasTester",
   "description": "A blank world map you fill in by finding, naming and typing countries.",
   "id": "./",
   "start_url": "./",
