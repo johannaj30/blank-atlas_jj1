@@ -2,7 +2,7 @@
   "name": "AtlasTester",
   "short_name": "AtlasTester",
   "description": "A blank world map you fill in by finding, naming and typing countries.",
-  "id": "./",
+  "id": "atlastester",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
